@@ -14,6 +14,13 @@ NC='\033[0m'
 
 #---------------------------------#
 
+# Leave a clean terminal on every exit (menu "Exit", Esc, Ctrl-C): whiptail
+# restores the screen it found, which is the intro's logo, and the shell prompt
+# would otherwise land in the middle of it.
+if [ -t 1 ]; then
+  trap 'clear' EXIT
+fi
+
 # Animated logo first (about 2s, any key skips). Without arguments it sizes
 # itself like calc_wt_size below, so it fills the same window as the menu.
 # WAZI_CONFIG_INTRO=0 turns it off.
@@ -353,6 +360,9 @@ do_htop() {
 
 # Everything else needs to be run as root
 if [ $(id -u) -ne 0 ]; then
+  # Clear now instead of on exit, so the message stays readable.
+  trap - EXIT
+  if [ -t 1 ]; then clear; fi
   printf "Script must be run as root. Try 'sudo wazi-config'\n"
   exit 1
 fi

@@ -136,9 +136,9 @@ Every item names its commit. **[uncommitted]** means local only, not committed y
 ## 8. VPN
 
 68. `vpn-helper.sh` (NetworkManager dispatcher script) is now only a thin trigger: it filters interfaces and events, waits briefly and calls the watchdog (`20087e1`).
-69. New `vpn-watchdog.sh`: takes a lock, looks for an uplink with internet, detects a dead tunnel and rebuilds it, gets the profile via the gateway ID, and retries over whichever uplink is active (`20087e1`).
+69. New `vpn-watchdog.sh`: takes a lock, looks for an uplink with internet, detects a dead tunnel and rebuilds it, gets the profile via the gateway ID, and retries over whichever uplink is active (`20087e1`). **[uncommitted]** While the VPN is up and `tun0` exists, it now exits without sending anything. OpenVPN's own keepalive (`ping=10, ping-restart=60`) already detects a dead tunnel. The old check pinged 8.8.8.8 through `tun0` every minute, which cost about 20 MB a month on GSM and would restart a working VPN every minute if the VPN server does not forward internet traffic. Uplink pings now only happen while the VPN is down.
 70. New: `vpn-watchdog.service` + `vpn-watchdog.timer`, first run 15 s after boot, then every 60 s (`c9e3f49`).
-71. `20-connectivity.conf`: NetworkManager connectivity check every 30 s (`c9e3f49`).
+71. `20-connectivity.conf`: NetworkManager connectivity check every 2 h (`c9e3f49`). **[uncommitted]** The interval was raised from 30 s to 2 h to save GSM traffic.
 
 ---
 
@@ -214,6 +214,18 @@ Every item names its commit. **[uncommitted]** means local only, not committed y
 116. `.gitignore`: `.vscode/` (`f4c0b42`).
 117. `TRIXIE_MIGRATION.md` added and then taken out of tracking again; it is in `.gitignore` now (`60d6d0b`, `345bf13`).
 118. Merge with the outdated state from origin (`accad06`). It was checked and caused no regressions.
+
+---
+
+## 14. Fixes after the first trixie test
+
+119. **[uncommitted]** wazigate-system: memory usage (`GET /usage`) is read from `/proc/meminfo` instead of running `free`. The `debian:trixie-slim` base image has no `procps` (`ubuntu:22.04` had it), so `free` failed and the dashboard showed no memory. `/proc/meminfo` needs no extra package (`procps` would add about 3–4 MB to the image) and no extra process. "used" is MemTotal − MemAvailable, the same as `free` from procps 4. Unit test in `api/health_test.go`.
+120. **[uncommitted]** Dashboard, Settings → Maintenance → Resources: the memory gauge now shows the scale 0 … total MB and the needle follows the used memory ("Memory: x of y MB"). The gauge reads its maximum only when it is first drawn, which happened before the first response arrived (maximum NaN), so the scale stayed empty and the needle never matched the value. This was also broken in 3.1.0.
+121. **[uncommitted]** wazi-config clears the terminal on exit, so the shell prompt no longer lands inside the intro logo.
+122. **[uncommitted]** ISO: no more root-owned `/home/jenkins` in the image. Jenkins runs `sudo -E ./build.sh`, which kept `HOME=/home/jenkins` inside the chroot, and `pip3 install smbus2` wrote its cache to `$HOME/.cache/pip`.
+     - `on_chroot` sets `HOME=/root`, so no build step can write the build user's home into the image again.
+     - `pip3 install` runs with `--no-cache-dir`, so no pip cache ends up in the image. pip, `python3-pip` and `python3-setuptools` stay as they were.
+     - The build fails if `/home` in the image contains anything other than the gateway user.
 
 ---
 
