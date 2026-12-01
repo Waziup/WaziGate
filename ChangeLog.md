@@ -1,3 +1,14 @@
+V3.2.0
+------
+* Upgraded the OS to Debian 13 (trixie), all containers now arm64
+* MongoDB now runs as a container
+* Self-healing: corrupted containers and images are repaired on startup, plus a watchdog that recovers failed services
+* Re-enabled the filesystem journal to protect against power cuts
+* Import of exported gateway data (API and dashboard)
+* Dashboard: collapsible sidebar, fixed blank page when no IPv4 address is assigned
+* Reduced log volume
+* Dropped Raspberry Pi 5 support
+
 V3.1.0
 ------
 * Added VPN support

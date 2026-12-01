@@ -19,3 +19,4 @@ wazigate-edge/wazigate-dashboard/admin                              /var/lib/waz
 
 wazigate-edge/wazigate                                              /usr/bin
 wazigate-config/wazi-config                                         /usr/bin
+wazigate-config/wazi-config-intro                                   /usr/bin

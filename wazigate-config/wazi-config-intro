@@ -1,0 +1,228 @@
+#!/bin/bash
+# wazi-config-intro: about two seconds of animated WaziUp logo, shown by
+# wazi-config before its menu.
+#
+# Usage: wazi-config-intro [HEIGHT WIDTH]
+#   HEIGHT and WIDTH are wazi-config's WT_HEIGHT and WT_WIDTH. The logo is drawn
+#   in a window of exactly that size and position, in whiptail's colours, so
+#   the menu replaces it in place instead of the screen jumping.
+#
+# Skipped when stdin/stdout is not a terminal, the terminal is too small for
+# the window, or WAZI_CONFIG_INTRO=0. Any key skips the rest of the animation.
+# WAZIGATE_VERSION overrides the version shown (default: the installed
+# wazigate package).
+
+[ "${WAZI_CONFIG_INTRO:-1}" = "0" ] && exit 0
+[ -t 0 ] && [ -t 1 ] || exit 0
+case "${TERM:-dumb}" in dumb|unknown) exit 0 ;; esac
+
+#---------------------------------#
+# Size and position, mirroring wazi-config's calc_wt_size and whiptail.
+
+# No 2>/dev/null on tput: inside $(...) stdout is a pipe, so tput needs stderr
+# to find the terminal (see calc_wt_size in wazi-config).
+ROWS=$(tput lines)
+COLS=$(tput cols)
+if [ -z "$ROWS" ] || [ -z "$COLS" ]; then
+  read -r ROWS COLS < <(stty size </dev/tty 2>/dev/null)
+fi
+[ -n "$ROWS" ] && [ -n "$COLS" ] || exit 0
+
+H=${1:-17}
+W=${2:-$COLS}
+if [ "$W" -lt 60 ]; then W=80; fi
+if [ "$W" -gt 178 ]; then W=120; fi
+[ "$COLS" -ge "$W" ] && [ "$ROWS" -ge "$H" ] || exit 0
+
+# whiptail opens a centred newt window of (W-2) x (H-2) inside a one-cell
+# border, with a one-cell shadow to the right and below. Same maths here.
+IW=$((W - 2))
+IH=$((H - 2))
+TOP=$(((ROWS - IH) / 2))    # 1-based row of the top border
+LEFT=$(((COLS - IW) / 2))   # 1-based column of the left border
+
+#---------------------------------#
+# Colours: newt's defaults (white on blue root, black on light grey window),
+# the logo in WaziUp blue / grey / orange. The Linux console (HDMI screen) has
+# only 16 colours, where plain yellow is the closest thing to orange.
+
+ROOT=$'\e[0;37;44m'
+WIN=$'\e[0;30;47m'
+SHADOW=$'\e[0;40m'
+TITLE=$'\e[0;31;47m'
+if [ "$TERM" != "linux" ] && [ "$(tput colors 2>/dev/null || echo 8)" -ge 256 ]; then
+  BLUE=$'\e[0;38;5;25;47m'
+  GREY=$'\e[0;38;5;244;47m'
+  ORANGE=$'\e[0;38;5;202;47m'
+  FADED=$'\e[0;38;5;223;47m'
+  TEXT=$'\e[0;38;5;238;47m'
+else
+  BLUE=$'\e[0;34;47m'
+  GREY=$'\e[0;1;30;47m'
+  ORANGE=$'\e[0;33;47m'
+  FADED=$'\e[0;1;37;47m'
+  TEXT=$'\e[0;30;47m'
+fi
+BOLD_BLUE=${BLUE/0;/0;1;}
+
+#---------------------------------#
+# Logo. Letters are 6 rows: body rows 1-5 plus row 6 for the descender of
+# the "p". Row 0 above them holds the dot of the "i".
+
+G_W=("██      ██" "██      ██" "██ ▄██▄ ██" "███▀  ▀███" "▀▀      ▀▀" "")
+G_A=("▄█▀▀▀▀▀█▄" "██     ██" "██▄▄▄▄▄██" "██     ██" "▀▀     ▀▀" "")
+G_Z=("▀▀▀▀▀▀▀██" "     ▄█▀ " "   ▄█▀   " " ▄█▀     " "▀▀▀▀▀▀▀▀▀" "")
+G_I=("██" "██" "██" "██" "▀▀" "")
+G_U=("██     ██" "██     ██" "██     ██" "██▄   ▄██" " ▀▀▀▀▀▀▀ " "")
+G_P=("██▀▀▀▀▀█▄" "██     ██" "██     ██" "██▄▄▄▄▄█▀" "██       " "▀▀       ")
+
+# Radio waves, three arcs per side, as "row:column:width:text" relative to the
+# 8-column wave area. The left side is the mirror image of the right one.
+WAVE_R1=("2:0:2:▀▄" "3:1:1:█" "4:0:2:▄▀")
+WAVE_R2=("1:3:2:▀▄" "2:4:1:█" "3:4:1:█" "4:4:1:█" "5:3:2:▄▀")
+WAVE_R3=("0:6:2:▀▄" "1:7:1:█" "2:7:1:█" "3:7:1:█" "4:7:1:█" "5:7:1:█" "6:6:2:▄▀")
+WAVE_L1=("2:6:2:▄▀" "3:6:1:█" "4:6:2:▀▄")
+WAVE_L2=("1:3:2:▄▀" "2:3:1:█" "3:3:1:█" "4:3:1:█" "5:3:2:▀▄")
+WAVE_L3=("0:0:2:▄▀" "1:0:1:█" "2:0:1:█" "3:0:1:█" "4:0:1:█" "5:0:1:█" "6:0:2:▀▄")
+
+# Column of each part within the logo. The waves need 73 columns; a narrower
+# window gets the letters alone (53 columns).
+if [ "$IW" -ge 75 ]; then
+  WAVES=1; LOGO_W=73
+  X_WL=0; X_W=10; X_A=21; X_Z=31; X_I=41; X_U=44; X_P=54; X_WR=65
+else
+  WAVES=0; LOGO_W=53
+  X_W=0; X_A=11; X_Z=21; X_I=31; X_U=34; X_P=44
+fi
+
+# Content block: 7 logo rows, a blank row, the name and the tag line.
+BLOCK_H=10
+LX=$((LEFT + 1 + (IW - LOGO_W) / 2))
+LY=$((TOP + 1 + (IH - BLOCK_H) / 2))
+
+VERSION=${WAZIGATE_VERSION-$(dpkg-query -W -f='${Version}' wazigate 2>/dev/null)}
+TAGLINE="Software Configuration Tool"
+
+#---------------------------------#
+
+at() { printf '\e[%d;%dH' "$1" "$2"; }
+
+repeat() {  # repeat STRING COUNT
+  local out="" i
+  for ((i = 0; i < $2; i++)); do out+=$1; done
+  printf '%s' "$out"
+}
+
+cleanup() { printf '\e[0m\e[?25h'; }
+
+# Sleep that ends the intro early when a key is pressed. The key is consumed,
+# so it does not land in the menu.
+pause() {
+  if read -rsn1 -t "$1" _; then
+    exit 0
+  fi
+}
+
+draw_window() {
+  local r line
+  printf '%s\e[2J' "$ROOT"
+  line=$(repeat "─" "$IW")
+  at "$TOP" "$LEFT";                 printf '%s┌%s┐' "$WIN" "$line"
+  # The shadow is clipped at the screen edge, as newt does: wazi-config makes
+  # the window as wide as the terminal, which leaves no column for it.
+  local shadow_col=$((LEFT + IW + 2)) shadow_row=$((TOP + IH + 2))
+  for ((r = 1; r <= IH; r++)); do
+    at $((TOP + r)) "$LEFT";         printf '%s│%*s│' "$WIN" "$IW" ""
+    if [ "$shadow_col" -le "$COLS" ]; then at $((TOP + r)) "$shadow_col"; printf '%s ' "$SHADOW"; fi
+  done
+  at $((TOP + IH + 1)) "$LEFT";      printf '%s└%s┘' "$WIN" "$line"
+  if [ "$shadow_col" -le "$COLS" ]; then at $((TOP + IH + 1)) "$shadow_col"; printf '%s ' "$SHADOW"; fi
+  if [ "$shadow_row" -le "$ROWS" ]; then
+    local shadow_w=$((IW + 2))
+    if [ "$shadow_col" -gt "$COLS" ]; then shadow_w=$((IW + 1)); fi
+    at "$shadow_row" $((LEFT + 1)); printf '%s%*s' "$SHADOW" "$shadow_w" ""
+  fi
+  local title=" WaziGate "
+  at "$TOP" $((LEFT + (IW + 2 - ${#title}) / 2)); printf '%s%s' "$TITLE" "$title"
+}
+
+glyph() {  # glyph ARRAY COLOUR COLUMN
+  local -n rows=$1
+  local r
+  for ((r = 0; r < ${#rows[@]}; r++)); do
+    [ -n "${rows[r]}" ] || continue
+    at $((LY + 1 + r)) $((LX + $3)); printf '%s%s' "$2" "${rows[r]}"
+  done
+}
+
+wave() {  # wave ARRAY COLOUR COLUMN [erase]
+  local -n parts=$1
+  local p row col width text
+  for p in "${parts[@]}"; do
+    IFS=: read -r row col width text <<<"$p"
+    at $((LY + row)) $((LX + $3 + col))
+    if [ -n "$4" ]; then printf '%s%*s' "$WIN" "$width" ""
+    else printf '%s%s' "$2" "$text"; fi
+  done
+}
+
+waves() {  # waves LEVEL COLOUR [erase]: arc LEVEL on both sides
+  wave "WAVE_L$1" "$2" "$X_WL" "$3"
+  wave "WAVE_R$1" "$2" "$X_WR" "$3"
+}
+
+centre() {  # centre ROW VISIBLE_WIDTH: move to the start of a centred text
+  at "$1" $((LEFT + 1 + (IW - $2) / 2))
+}
+
+#---------------------------------#
+
+trap cleanup EXIT
+printf '\e[?25l'
+
+draw_window
+pause 0.12
+
+# Letters one by one
+glyph G_W "$BLUE" "$X_W"; pause 0.07
+glyph G_A "$BLUE" "$X_A"; pause 0.07
+glyph G_Z "$BLUE" "$X_Z"; pause 0.07
+glyph G_I "$BLUE" "$X_I"; pause 0.07
+glyph G_U "$GREY" "$X_U"; pause 0.07
+glyph G_P "$GREY" "$X_P"; pause 0.09
+
+# The dot on the i lights up
+at "$LY" $((LX + X_I)); printf '%s▀▀' "$FADED"; pause 0.06
+at "$LY" $((LX + X_I)); printf '%s▀▀' "$ORANGE"; pause 0.1
+
+# Signal: one wave travels outwards and fades, the second one stays
+if [ "$WAVES" = 1 ]; then
+  waves 1 "$ORANGE";                      pause 0.1
+  waves 2 "$ORANGE"; waves 1 "$FADED";    pause 0.1
+  waves 3 "$ORANGE"; waves 2 "$FADED";    pause 0.1
+  waves 3 "$FADED";  waves 1 "" erase;    pause 0.08
+  waves 2 "" erase;  waves 3 "" erase;    pause 0.08
+  waves 1 "$ORANGE";                      pause 0.1
+  waves 2 "$ORANGE";                      pause 0.1
+  waves 3 "$ORANGE";                      pause 0.1
+fi
+
+# Name and version, then the tag line typed out
+NAME="WaziGate"
+if [ -n "$VERSION" ]; then
+  centre $((LY + 8)) $((${#NAME} + 4 + 1 + ${#VERSION}))
+  printf '%s%s%s    v%s' "$BOLD_BLUE" "$NAME" "$GREY" "$VERSION"
+else
+  centre $((LY + 8)) "${#NAME}"
+  printf '%s%s' "$BOLD_BLUE" "$NAME"
+fi
+pause 0.08
+
+centre $((LY + 9)) "${#TAGLINE}"
+printf '%s' "$TEXT"
+for ((i = 0; i < ${#TAGLINE}; i++)); do
+  printf '%s' "${TAGLINE:i:1}"
+  pause 0.012
+done
+
+pause 0.45

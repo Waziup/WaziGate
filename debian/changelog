@@ -1,3 +1,19 @@
+wazigate (3.2.0) UNRELEASED; urgency=medium
+
+  * Base system upgraded to Debian 13 (trixie), all containers built for arm64
+  * MongoDB 4.4.18 runs as a container, wazigate waits for it before starting
+  * start.sh recreates corrupted containers and restores images from a backup
+  * Watchdog restarts failed services and reboots as a last resort (ISO image)
+  * Filesystem journal re-enabled to survive power cuts
+  * Import of exported gateway data via API and dashboard
+  * Dashboard: collapsible sidebar, error boundary, fixed blank page without IPv4
+  * GPIO buttons and blackout input polled, working on the trixie kernel
+  * Periodic VPN watchdog instead of event-only reconnects
+  * Reduced log volume
+  * Raspberry Pi 5 support dropped
+
+ -- Felix Markwordt <felix.markwordt@waziup.org>  Tue, 01 Dec 2026 10:35:49 +0100
+
 wazigate (3.1.0) UNRELEASED; urgency=medium
 
   * Adding VPN

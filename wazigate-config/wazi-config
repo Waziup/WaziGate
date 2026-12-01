@@ -14,15 +14,28 @@ NC='\033[0m'
 
 #---------------------------------#
 
-# Wait for WaziGate to be started
+# Animated logo first (about 2s, any key skips). Without arguments it sizes
+# itself like calc_wt_size below, so it fills the same window as the menu.
+# WAZI_CONFIG_INTRO=0 turns it off.
+if [ -x "$SCRIPT_PATH/wazi-config-intro" ]; then
+  "$SCRIPT_PATH/wazi-config-intro"
+fi
+
+#---------------------------------#
+
+# Wait for WaziGate to be started. Checked before printing anything, so on a
+# running gateway no spinner line is drawn over the logo.
 sp='/-\|'
-SYSTEM_STATUS=
+SYSTEM_STATUS=`docker inspect -f {{.State.Health.Status}} waziup.wazigate-system 2>/dev/null`
+if [ "$SYSTEM_STATUS" != "healthy" ]; then
+  printf '\033[0m\033[2J\033[H'
+fi
 while [ "$SYSTEM_STATUS" != "healthy" ];
 do
-  SYSTEM_STATUS=`docker inspect -f {{.State.Health.Status}} waziup.wazigate-system 2>/dev/null`
-  printf '\r%.1s %s' "$sp" "$(</tmp/wazigate-setup-step.txt)"
+  printf '\r%.1s %s' "$sp" "$(cat /tmp/wazigate-setup-step.txt 2>/dev/null)"
   sp=${sp#?}${sp%???}
   sleep 0.2
+  SYSTEM_STATUS=`docker inspect -f {{.State.Health.Status}} waziup.wazigate-system 2>/dev/null`
 done
 
 #---------------------------------#
