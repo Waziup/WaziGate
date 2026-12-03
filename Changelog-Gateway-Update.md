@@ -138,7 +138,7 @@ Every item names its commit. **[uncommitted]** means local only, not committed y
 68. `vpn-helper.sh` (NetworkManager dispatcher script) is now only a thin trigger: it filters interfaces and events, waits briefly and calls the watchdog (`20087e1`).
 69. New `vpn-watchdog.sh`: takes a lock, looks for an uplink with internet, detects a dead tunnel and rebuilds it, gets the profile via the gateway ID, and retries over whichever uplink is active (`20087e1`). **[uncommitted]** While the VPN is up and `tun0` exists, it now exits without sending anything. OpenVPN's own keepalive (`ping=10, ping-restart=60`) already detects a dead tunnel. The old check pinged 8.8.8.8 through `tun0` every minute, which cost about 20 MB a month on GSM and would restart a working VPN every minute if the VPN server does not forward internet traffic. Uplink pings now only happen while the VPN is down.
 70. New: `vpn-watchdog.service` + `vpn-watchdog.timer`, first run 15 s after boot, then every 60 s (`c9e3f49`).
-71. `20-connectivity.conf`: NetworkManager connectivity check every 2 h (`c9e3f49`). **[uncommitted]** The interval was raised from 30 s to 2 h to save GSM traffic.
+71. `20-connectivity.conf`: NetworkManager connectivity check every 60 s (`c9e3f49`: 30 s, `b29d9e2`: 2 h). Set to 60 s, the same value as in the fixes package and on the test gateway.
 
 ---
 
@@ -226,6 +226,16 @@ Every item names its commit. **[uncommitted]** means local only, not committed y
      - `on_chroot` sets `HOME=/root`, so no build step can write the build user's home into the image again.
      - `pip3 install` runs with `--no-cache-dir`, so no pip cache ends up in the image. pip, `python3-pip` and `python3-setuptools` stay as they were.
      - The build fails if `/home` in the image contains anything other than the gateway user.
+123. ups_monitor: the battery current decides whether mains is present. On 2026-12-03 a gateway booted on mains with an empty pack and went into standby 5 minutes later: on the flat middle of the Li-ion curve the charging pack rose only +0.004 V in 120 s (one 4 mV INA219 step), and the voltage trend took that for "not rising". The shunt read +10…+13 mV (charging) the whole time; on battery it reads about −6 mV.
+     - Median shunt voltage over 2 min ≥ +2 mV (`CHARGE_SHUNT_MV`) counts as charging: no standby, whatever the voltage, also below the hard floor. The voltage trend stays as the fallback when the current cannot be read (`USE_SHUNT`, `SHUNT_CHARGE_SIGN`).
+     - A standby ends as soon as the battery charges, not only above `RESUME_VOLTAGE`. A standby that comes within 15 min of a resume (`FLAP_WINDOW`: the charger cannot carry the full load) also waits for `RESUME_VOLTAGE` before the next resume.
+     - A restart of the service during a standby takes the standby over (marker in `/run`). Before, the new instance removed the marker and remounted the root rw, but nothing restarted the stopped units and containers.
+     - Checked with a simulation on a virtual clock: the old code reproduces the incident, the new code stays up; outage, mains back, weak mains, restart during standby, hard floor and no current reading behave as intended.
+124. wazigate-watchdog: a check that overlaps the start of a UPS standby is discarded (marker checked again after the checks), and the fail count is reset while the standby lasts. docker's "no such object" for containers that vanish during the check is no longer logged.
+125. `wazigate-watchdog.service`: description "WaziGate watchdog check", so the routine start line no longer reads like a recovery.
+126. `WaziGate/tests/test-wazigate-watchdog.sh`: end-to-end test of the watchdog on a gateway (13 tests, restores the gateway afterwards). Also in the fixes package. Run on the bullseye test gateway on 2026-12-03: 13/13 pass, after fixing the test's container lookup (`docker-compose ps -a -q`: compose v2 lists only running containers without `-a`, so the stopped container in the `exited` test was taken for missing).
+127. ups_monitor: more conservative thresholds for the 2S pack. Shutdown (standby) at 7.00 V (3.50 V/cell, was 6.50 V = 3.25 V/cell), hard floor 6.80 V (3.40 V/cell, was 6.20 V), warning below 7.40 V (was 7.00 V), `RESUME_VOLTAGE` 7.40 V (was 6.90 V). The INA219 only sees the sum of both cells: once they drift apart or one loses capacity, the weak cell reaches the HAT protection while the pack total still reads well above 6.50 V (2026-08-19: power cut at 7.18 V). Script defaults and `ups_monitor.service` in wazigate-gen and in the fixes package, applied on the test gateway.
+128. ups_monitor: the standby saves the log2ram RAM disk to the SD card (`systemctl reload log2ram`, i.e. `log2ram write`) after closing the journal and before the root goes read-only. log2ram only saves daily at 23:55 and on a clean shutdown, so the hard cut that usually ends a standby lost every log since the last save: on 2026-12-03 everything from 09:22 to 11:34, including the standby itself. `LOG2RAM_UNIT=none` disables it; skipped when the unit is not active.
 
 ---
 
