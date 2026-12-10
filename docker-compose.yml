@@ -50,6 +50,7 @@ services:
       - /var/run/wazigate-host.sock:/var/run/wazigate-host.sock
       - /etc/NetworkManager:/etc/NetworkManager
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      - /root/.local/share/networkmanagement/certificates:/root/.local/share/networkmanagement/certificates:rw
       - /sys/class/net:/sys/class/net:ro
       - /etc/openvpn:/etc/openvpn
       - /root/.cert/nm-openvpn:/root/.cert/nm-openvpn
